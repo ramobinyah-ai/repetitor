@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Приватный P2P Чат</title>
-    <script src="https://unpkg.com"></script>
+    <script src="https://jsdelivr.net"></script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -23,60 +23,64 @@
             padding: 20px;
             box-sizing: border-box;
         }
-        .id-panel {
+        .step-box {
             background: #eef2ff;
             padding: 12px;
             border-radius: 8px;
-            margin-bottom: 15px;
-            font-size: 14px;
-            word-break: break-all;
+            margin-bottom: 12px;
         }
-        .connect-row, .send-row {
+        .step-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #3730a3;
+            margin-bottom: 6px;
+        }
+        .row {
             display: flex;
             gap: 8px;
-            margin-bottom: 15px;
         }
         input {
             flex: 1;
             padding: 10px;
             border: 1px solid #ccc;
             border-radius: 6px;
-            font-size: 16px;
+            font-size: 15px;
         }
         button {
-            padding: 10px 16px;
+            padding: 10px 14px;
             background: #4f46e5;
             color: white;
             border: none;
             border-radius: 6px;
             cursor: pointer;
-            font-size: 15px;
+            font-size: 14px;
+            white-space: nowrap;
         }
         button:disabled {
             background: #a5a5a5;
+            cursor: not-allowed;
         }
         .status-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 10px;
+            margin: 12px 0;
             font-size: 13px;
-            color: #666;
+            color: #555;
         }
         .sound-toggle {
             background: #e5e7eb;
             color: #333;
             padding: 5px 10px;
             font-size: 12px;
-            border-radius: 6px;
         }
         #messages {
-            height: 300px;
+            height: 280px;
             overflow-y: auto;
             border: 1px solid #e5e7eb;
             border-radius: 8px;
             padding: 10px;
-            margin-bottom: 15px;
+            margin-bottom: 12px;
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -102,82 +106,74 @@
 <body>
 
 <div class="chat-box">
-    <div class="id-panel">
-        <strong>Ваш ID:</strong> <span id="my-id">Генерация...</span>
+    <!-- Шаг 1: Вводим свой код -->
+    <div class="step-box">
+        <div class="step-title">1. Придумайте свой код (латиница/цифры):</div>
+        <div class="row">
+            <input type="text" id="my-custom-id" placeholder="Например: ramo-chat-1">
+            <button id="init-btn" onclick="initPeer()">Войти</button>
+        </div>
     </div>
 
-    <div class="connect-row">
-        <input type="text" id="peer-id-input" placeholder="Вставьте ID собеседника">
-        <button id="connect-btn" onclick="connectToPeer()">Связать</button>
+    <!-- Шаг 2: Подключаемся к собеседнику -->
+    <div class="step-box">
+        <div class="step-title">2. Код собеседника:</div>
+        <div class="row">
+            <input type="text" id="peer-id-input" placeholder="Введите код друга" disabled>
+            <button id="connect-btn" onclick="connectToPeer()" disabled>Связать</button>
+        </div>
     </div>
 
     <div class="status-bar">
-        <span id="status">Статус: Ожидание подключения...</span>
+        <span id="status">Статус: Введите свой код и нажмите «Войти»</span>
         <button class="sound-toggle" id="sound-btn" onclick="toggleSound()">🔔 Звук: Вкл</button>
     </div>
 
     <div id="messages"></div>
 
-    <div class="send-row">
-        <input type="text" id="msg-input" placeholder="Введите сообщение..." disabled onkeypress="if(event.key==='Enter') sendMessage()">
+    <div class="row">
+        <input type="text" id="msg-input" placeholder="Сообщение..." disabled onkeypress="if(event.key==='Enter') sendMessage()">
         <button id="send-btn" onclick="sendMessage()" disabled>Отправить</button>
     </div>
 </div>
 
 <script>
-    const peer = new Peer();
+    let peer = null;
     let conn = null;
     let soundEnabled = true;
     let audioCtx = null;
 
-    const myIdSpan = document.getElementById('my-id');
     const statusDiv = document.getElementById('status');
     const messagesDiv = document.getElementById('messages');
+    const myIdInput = document.getElementById('my-custom-id');
+    const initBtn = document.getElementById('init-btn');
+    const peerIdInput = document.getElementById('peer-id-input');
+    const connectBtn = document.getElementById('connect-btn');
     const msgInput = document.getElementById('msg-input');
     const sendBtn = document.getElementById('send-btn');
     const soundBtn = document.getElementById('sound-btn');
 
-    // Активация аудио при первом клике на страницу (требование браузеров)
-    document.addEventListener('click', () => {
-        if (!audioCtx) {
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (audioCtx.state === 'suspended') {
-            audioCtx.resume();
-        }
-    }, { once: true });
-
-    // Генератор мягкого звука перелистывания страницы
     function playNotificationSound() {
         if (!soundEnabled) return;
-        if (!audioCtx) {
-            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (audioCtx.state === 'suspended') {
-            audioCtx.resume();
-        }
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
 
         const duration = 0.18;
         const bufferSize = audioCtx.sampleRate * duration;
         const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
         const data = buffer.getChannelData(0);
 
-        // Создаем мягкий белый шум
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = Math.random() * 2 - 1;
-        }
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
 
         const noise = audioCtx.createBufferSource();
         noise.buffer = buffer;
 
-        // Полосовой фильтр для имитации шелеста бумаги
         const filter = audioCtx.createBiquadFilter();
         filter.type = 'bandpass';
         filter.frequency.setValueAtTime(1200, audioCtx.currentTime);
         filter.frequency.exponentialRampToValueAtTime(2400, audioCtx.currentTime + duration);
         filter.Q.value = 1.5;
 
-        // Плавное нарастание и затухание громкости
         const gainNode = audioCtx.createGain();
         gainNode.gain.setValueAtTime(0.01, audioCtx.currentTime);
         gainNode.gain.linearRampToValueAtTime(0.25, audioCtx.currentTime + 0.04);
@@ -186,7 +182,6 @@
         noise.connect(filter);
         filter.connect(gainNode);
         gainNode.connect(audioCtx.destination);
-
         noise.start();
     }
 
@@ -196,38 +191,77 @@
         if (soundEnabled) playNotificationSound();
     }
 
-    peer.on('open', (id) => {
-        myIdSpan.textContent = id;
-    });
+    // Инициализация со своим кодом
+    function initPeer() {
+        const customId = myIdInput.value.trim();
+        if (!customId) {
+            alert('Введите свой код!');
+            return;
+        }
 
-    peer.on('connection', (connection) => {
-        conn = connection;
-        setupConnection();
-    });
+        statusDiv.textContent = 'Статус: Подключение к сигнальному серверу...';
+        statusDiv.style.color = '#d97706';
+        initBtn.disabled = true;
+
+        peer = new Peer(customId, {
+            config: {
+                iceServers: [
+                    { urls: 'stun:://google.com' },
+                    { urls: 'stun:://google.com' }
+                ]
+            }
+        });
+
+        peer.on('open', (id) => {
+            statusDiv.textContent = 'Вы в сети как: ' + id;
+            statusDiv.style.color = 'green';
+            myIdInput.disabled = true;
+            peerIdInput.disabled = false;
+            connectBtn.disabled = false;
+        });
+
+        peer.on('connection', (connection) => {
+            conn = connection;
+            setupConnection();
+        });
+
+        peer.on('error', (err) => {
+            initBtn.disabled = false;
+            statusDiv.style.color = 'red';
+            if (err.type === 'unavailable-id') {
+                statusDiv.textContent = 'Ошибка: Этот код уже занят, придумайте другой';
+            } else if (err.type === 'peer-unavailable') {
+                statusDiv.textContent = 'Ошибка: Собеседник с таким кодом не в сети';
+            } else {
+                statusDiv.textContent = 'Ошибка сети (' + err.type + '). Проверьте интернет или VPN';
+            }
+        });
+    }
 
     function connectToPeer() {
-        const peerId = document.getElementById('peer-id-input').value.trim();
-        if (!peerId) return;
+        const peerId = peerIdInput.value.trim();
+        if (!peerId || !peer) return;
+        statusDiv.textContent = 'Статус: Соединение с собеседником...';
         conn = peer.connect(peerId);
         setupConnection();
     }
 
     function setupConnection() {
         conn.on('open', () => {
-            statusDiv.textContent = 'Статус: Подключено';
+            statusDiv.textContent = 'Статус: Прямой чат активен!';
             statusDiv.style.color = 'green';
             msgInput.disabled = false;
             sendBtn.disabled = false;
-            playNotificationSound(); // Звук при успешном подключении
+            playNotificationSound();
         });
 
         conn.on('data', (data) => {
             addMessage(data, 'peer');
-            playNotificationSound(); // Звук при входящем сообщении
+            playNotificationSound();
         });
 
         conn.on('close', () => {
-            statusDiv.textContent = 'Статус: Собеседник отключился';
+            statusDiv.textContent = 'Статус: Собеседник вышел из чата';
             statusDiv.style.color = 'red';
             msgInput.disabled = true;
             sendBtn.disabled = true;
